@@ -49,7 +49,7 @@ export function renderUserPostsPageComponent({ appEl }) {
   };
 
   // Функция для обработки лайков
-  const handleLikeClick = async (postId, isCurrentlyLiked) => {
+  const handleLikeClick = async (postId, isCurrentlyLiked, postElement) => {
     if (!user) {
       alert("Войдите, чтобы ставить лайки");
       return;
@@ -59,13 +59,38 @@ export function renderUserPostsPageComponent({ appEl }) {
       const token = `Bearer ${user.token}`;
 
       if (isCurrentlyLiked) {
+        // Удаляем лайк
         await dislikePost({ token, postId });
       } else {
+        // Добавляем лайк
         await likePost({ token, postId });
       }
 
-      // Обновляем страницу после изменения лайка
-      window.location.reload(); // Можно заменить на более оптимизированный способ
+      // Обновляем UI без перезагрузки страницы
+      const likeButton = postElement.querySelector(".like-button");
+      const likeImage = likeButton.querySelector("img");
+      const likesText = postElement.querySelector(".post-likes-text strong");
+      const post = posts.find((p) => p.id === postId);
+
+      if (post) {
+        // Меняем состояние лайка
+        post.isLiked = !isCurrentlyLiked;
+
+        // Обновляем количество лайков
+        if (isCurrentlyLiked) {
+          post.likes = post.likes.filter((like) => like.id !== user.id);
+        } else {
+          post.likes.push({ id: user.id });
+        }
+
+        // Обновляем изображение
+        likeImage.src = post.isLiked
+          ? "./assets/images/like-active.svg"
+          : "./assets/images/like-not-active.svg";
+
+        // Обновляем счетчик
+        likesText.textContent = post.likes.length;
+      }
     } catch (error) {
       console.error("Ошибка при обработке лайка:", error);
       alert("Не удалось изменить лайк");
@@ -76,7 +101,7 @@ export function renderUserPostsPageComponent({ appEl }) {
   const postsHtml = posts
     .map((post) => {
       return `
-      <li class="post">
+      <li class="post" data-post-id="${post.id}">
         <div class="post-image-container">
           <img class="post-image" src="${post.imageUrl}" alt="Изображение поста">
         </div>
@@ -132,12 +157,13 @@ export function renderUserPostsPageComponent({ appEl }) {
   const likeButtons = document.querySelectorAll(".like-button");
   likeButtons.forEach((button) => {
     const postId = button.dataset.postId;
+    const postElement = button.closest(".post");
     const post = posts.find((p) => p.id === postId);
 
     if (post) {
       button.addEventListener("click", (event) => {
         event.preventDefault();
-        handleLikeClick(postId, post.isLiked);
+        handleLikeClick(postId, post.isLiked, postElement);
       });
     }
   });

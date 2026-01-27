@@ -9,18 +9,17 @@ export function renderPostsPageComponent({ appEl }) {
       const now = new Date();
       const postDate = new Date(dateString);
       const diffInMinutes = Math.floor((now - postDate) / (1000 * 60));
-
+      
       if (diffInMinutes < 1) return "только что";
       if (diffInMinutes < 60) return `${diffInMinutes} минут назад`;
-      if (diffInMinutes < 1440)
-        return `${Math.floor(diffInMinutes / 60)} часов назад`;
+      if (diffInMinutes < 1440) return `${Math.floor(diffInMinutes / 60)} часов назад`;
       return `${Math.floor(diffInMinutes / 1440)} дней назад`;
     } catch (error) {
       return dateString;
     }
   };
 
-  const handleLikeClick = async (postId, isCurrentlyLiked) => {
+  const handleLikeClick = async (postId, isCurrentlyLiked, postElement) => {
     if (!user) {
       alert("Войдите, чтобы ставить лайки");
       return;
@@ -28,25 +27,50 @@ export function renderPostsPageComponent({ appEl }) {
 
     try {
       const token = `Bearer ${user.token}`;
-
+      
       if (isCurrentlyLiked) {
+        // Удаляем лайк
         await dislikePost({ token, postId });
       } else {
+        // Добавляем лайк
         await likePost({ token, postId });
       }
-
-      // Обновляем страницу после изменения лайка
-      goToPage(POSTS_PAGE);
+      
+      // Обновляем UI без перезагрузки страницы
+      const likeButton = postElement.querySelector('.like-button');
+      const likeImage = likeButton.querySelector('img');
+      const likesText = postElement.querySelector('.post-likes-text strong');
+      const post = posts.find(p => p.id === postId);
+      
+      if (post) {
+        // Меняем состояние лайка
+        post.isLiked = !isCurrentlyLiked;
+        
+        // Обновляем количество лайков
+        if (isCurrentlyLiked) {
+          post.likes = post.likes.filter(like => like.id !== user.id);
+        } else {
+          post.likes.push({ id: user.id });
+        }
+        
+        // Обновляем изображение
+        likeImage.src = post.isLiked 
+          ? './assets/images/like-active.svg' 
+          : './assets/images/like-not-active.svg';
+        
+        // Обновляем счетчик
+        likesText.textContent = post.likes.length;
+      }
+      
     } catch (error) {
       console.error("Ошибка при обработке лайка:", error);
       alert("Не удалось изменить лайк");
     }
   };
 
-  const postsHtml = posts
-    .map((post) => {
-      return `
-      <li class="post">
+  const postsHtml = posts.map((post) => {
+    return `
+      <li class="post" data-post-id="${post.id}">
         <div class="post-header" data-user-id="${post.user.id}">
           <img src="${post.user.imageUrl}" class="post-header__user-image" alt="${post.user.name}">
           <p class="post-header__user-name">${post.user.name}</p>
@@ -56,7 +80,7 @@ export function renderPostsPageComponent({ appEl }) {
         </div>
         <div class="post-likes">
           <button data-post-id="${post.id}" class="like-button">
-            <img src="${post.isLiked ? "./assets/images/like-active.svg" : "./assets/images/like-not-active.svg"}" alt="Лайк">
+            <img src="${post.isLiked ? './assets/images/like-active.svg' : './assets/images/like-not-active.svg'}" alt="Лайк">
           </button>
           <p class="post-likes-text">
             Нравится: <strong>${post.likes.length}</strong>
@@ -71,8 +95,7 @@ export function renderPostsPageComponent({ appEl }) {
         </p>
       </li>
     `;
-    })
-    .join("");
+  }).join('');
 
   const appHtml = `
     <div class="page-container">
@@ -100,12 +123,13 @@ export function renderPostsPageComponent({ appEl }) {
   // Обработчики для лайков
   for (let likeButton of document.querySelectorAll(".like-button")) {
     const postId = likeButton.dataset.postId;
-    const post = posts.find((p) => p.id === postId);
-
+    const postElement = likeButton.closest('.post');
+    const post = posts.find(p => p.id === postId);
+    
     if (post) {
       likeButton.addEventListener("click", (event) => {
         event.stopPropagation(); // Предотвращаем переход на страницу пользователя
-        handleLikeClick(postId, post.isLiked);
+        handleLikeClick(postId, post.isLiked, postElement);
       });
     }
   }
