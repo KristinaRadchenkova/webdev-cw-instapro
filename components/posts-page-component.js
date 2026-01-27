@@ -1,35 +1,51 @@
 import { USER_POSTS_PAGE } from "../routes.js";
 import { renderHeaderComponent } from "./header-component.js";
-import { posts, goToPage } from "../index.js";
+import { posts, goToPage, user } from "../index.js";
+import { likePost, dislikePost } from "../api.js";
 
 export function renderPostsPageComponent({ appEl }) {
-  /**
-   * Функция для форматирования даты
-   * @param {string} dateString - Дата в формате строки
-   * @returns {string} Отформатированная дата
-   */
   const formatDate = (dateString) => {
     try {
-      // Можно использовать библиотеку date-fns, если она подключена
-      // return formatDistanceToNow(new Date(dateString), { addSuffix: true, locale: ru });
-      
-      // Простая реализация для примера
       const now = new Date();
       const postDate = new Date(dateString);
       const diffInMinutes = Math.floor((now - postDate) / (1000 * 60));
-      
+
       if (diffInMinutes < 1) return "только что";
       if (diffInMinutes < 60) return `${diffInMinutes} минут назад`;
-      if (diffInMinutes < 1440) return `${Math.floor(diffInMinutes / 60)} часов назад`;
+      if (diffInMinutes < 1440)
+        return `${Math.floor(diffInMinutes / 60)} часов назад`;
       return `${Math.floor(diffInMinutes / 1440)} дней назад`;
     } catch (error) {
       return dateString;
     }
   };
 
-  // Генерируем HTML для каждого поста
-  const postsHtml = posts.map((post) => {
-    return `
+  const handleLikeClick = async (postId, isCurrentlyLiked) => {
+    if (!user) {
+      alert("Войдите, чтобы ставить лайки");
+      return;
+    }
+
+    try {
+      const token = `Bearer ${user.token}`;
+
+      if (isCurrentlyLiked) {
+        await dislikePost({ token, postId });
+      } else {
+        await likePost({ token, postId });
+      }
+
+      // Обновляем страницу после изменения лайка
+      goToPage(POSTS_PAGE);
+    } catch (error) {
+      console.error("Ошибка при обработке лайка:", error);
+      alert("Не удалось изменить лайк");
+    }
+  };
+
+  const postsHtml = posts
+    .map((post) => {
+      return `
       <li class="post">
         <div class="post-header" data-user-id="${post.user.id}">
           <img src="${post.user.imageUrl}" class="post-header__user-image" alt="${post.user.name}">
@@ -40,7 +56,7 @@ export function renderPostsPageComponent({ appEl }) {
         </div>
         <div class="post-likes">
           <button data-post-id="${post.id}" class="like-button">
-            <img src="${post.isLiked ? './assets/images/like-active.svg' : './assets/images/like-not-active.svg'}" alt="Лайк">
+            <img src="${post.isLiked ? "./assets/images/like-active.svg" : "./assets/images/like-not-active.svg"}" alt="Лайк">
           </button>
           <p class="post-likes-text">
             Нравится: <strong>${post.likes.length}</strong>
@@ -55,7 +71,8 @@ export function renderPostsPageComponent({ appEl }) {
         </p>
       </li>
     `;
-  }).join('');
+    })
+    .join("");
 
   const appHtml = `
     <div class="page-container">
@@ -71,12 +88,25 @@ export function renderPostsPageComponent({ appEl }) {
     element: document.querySelector(".header-container"),
   });
 
-  // Добавляем обработчики кликов на заголовки постов для перехода на страницу пользователя
+  // Обработчики для перехода на страницу пользователя
   for (let userEl of document.querySelectorAll(".post-header")) {
     userEl.addEventListener("click", () => {
       goToPage(USER_POSTS_PAGE, {
         userId: userEl.dataset.userId,
       });
     });
+  }
+
+  // Обработчики для лайков
+  for (let likeButton of document.querySelectorAll(".like-button")) {
+    const postId = likeButton.dataset.postId;
+    const post = posts.find((p) => p.id === postId);
+
+    if (post) {
+      likeButton.addEventListener("click", (event) => {
+        event.stopPropagation(); // Предотвращаем переход на страницу пользователя
+        handleLikeClick(postId, post.isLiked);
+      });
+    }
   }
 }
