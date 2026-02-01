@@ -1,97 +1,153 @@
 import { USER_POSTS_PAGE } from "../routes.js";
 import { renderHeaderComponent } from "./header-component.js";
-import { posts, goToPage } from "../index.js";
+import { posts, goToPage, user } from "../index.js";
+import { likePost, dislikePost, deletePost } from "../api.js";
 
 export function renderPostsPageComponent({ appEl }) {
-  // @TODO: реализовать рендер постов из api
-  console.log("Актуальный список постов:", posts);
+  const userId = user ? user._id || user.id : null;
+  
+  const formatDate = (dateString) => {
+    try {
+      const now = new Date();
+      const postDate = new Date(dateString);
+      const diffInMinutes = Math.floor((now - postDate) / (1000 * 60));
+      
+      if (diffInMinutes < 1) return "только что";
+      if (diffInMinutes < 60) return `${diffInMinutes} минут назад`;
+      if (diffInMinutes < 1440) return `${Math.floor(diffInMinutes / 60)} часов назад`;
+      return `${Math.floor(diffInMinutes / 1440)} дней назад`;
+    } catch (error) {
+      return dateString;
+    }
+  };
 
-  /**
-   * @TODO: чтобы отформатировать дату создания поста в виде "19 минут назад"
-   * можно использовать https://date-fns.org/v2.29.3/docs/formatDistanceToNow
-   */
+  const handleLikeClick = async (postId, isCurrentlyLiked, postElement) => {
+    if (!user) {
+      alert("Войдите, чтобы ставить лайки");
+      return;
+    }
+
+    try {
+      const token = `Bearer ${user.token}`;
+      
+      if (isCurrentlyLiked) {
+        await dislikePost({ token, postId });
+      } else {
+        await likePost({ token, postId });
+      }
+      
+      const likeButton = postElement.querySelector('.like-button');
+      const likeImage = likeButton.querySelector('img');
+      const likesText = postElement.querySelector('.post-likes-text strong');
+      const post = posts.find(p => p.id === postId);
+      
+      if (post) {
+        post.isLiked = !isCurrentlyLiked;
+        
+        if (isCurrentlyLiked) {
+          post.likes = post.likes.filter(like => like.id !== userId);
+        } else {
+          post.likes.push({ id: userId });
+        }
+        
+        likeImage.src = post.isLiked 
+          ? './assets/images/like-active.svg' 
+          : './assets/images/like-not-active.svg';
+        
+        likesText.textContent = post.likes.length;
+      }
+      
+    } catch (error) {
+      console.error(error);
+      alert("Не удалось изменить лайк");
+    }
+  };
+
+  const handleDeleteClick = async (postId, postElement) => {
+    if (!user) {
+      return;
+    }
+
+    if (!confirm("Вы уверены, что хотите удалить этот пост?")) {
+      return;
+    }
+
+    try {
+      const token = `Bearer ${user.token}`;
+      await deletePost({ token, postId });
+      
+      const postIndex = posts.findIndex(p => p.id === postId);
+      if (postIndex !== -1) {
+        posts.splice(postIndex, 1);
+      }
+      
+      postElement.remove();
+      
+    } catch (error) {
+      console.error(error);
+      alert(error.message || "Не удалось удалить пост");
+    }
+  };
+
+  const postsHtml = posts.map((post) => {
+    const postAuthorId = post.user._id || post.user.id;
+    const isCurrentUserPost = userId && postAuthorId && userId === postAuthorId;
+    
+    return `
+      <li class="post" data-post-id="${post.id}">
+        <div class="post-header" data-user-id="${postAuthorId}" style="display: flex; justify-content: space-between; align-items: center;">
+          <div style="display: flex; align-items: center;">
+            <img src="${post.user.imageUrl}" class="post-header__user-image" alt="${post.user.name}">
+            <p class="post-header__user-name">${post.user.name}</p>
+          </div>
+          ${isCurrentUserPost ? 
+            `<button class="delete-post-button" data-post-id="${post.id}" title="Удалить пост" style="
+              background: none;
+              border: none;
+              font-size: 24px;
+              color: #999;
+              cursor: pointer;
+              padding: 5px;
+              width: 30px;
+              height: 30px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              border-radius: 50%;
+              line-height: 1;
+              margin-left: 10px;
+            ">×</button>` 
+            : ""}
+        </div>
+        <div class="post-image-container">
+          <img class="post-image" src="${post.imageUrl}" alt="Изображение поста">
+        </div>
+        <div class="post-likes">
+          <button data-post-id="${post.id}" class="like-button">
+            <img src="${post.isLiked ? './assets/images/like-active.svg' : './assets/images/like-not-active.svg'}" alt="Лайк">
+          </button>
+          <p class="post-likes-text">
+            Нравится: <strong>${post.likes.length}</strong>
+          </p>
+        </div>
+        <p class="post-text">
+          <span class="user-name">${post.user.name}</span>
+          ${post.description}
+        </p>
+        <p class="post-date">
+          ${formatDate(post.createdAt)}
+        </p>
+      </li>
+    `;
+  }).join('');
+
   const appHtml = `
-              <div class="page-container">
-                <div class="header-container"></div>
-                <ul class="posts">
-                  <li class="post">
-                    <div class="post-header" data-user-id="642d00329b190443860c2f31">
-                        <img src="https://www.imgonline.com.ua/examples/bee-on-daisy.jpg" class="post-header__user-image">
-                        <p class="post-header__user-name">Иван Иваныч</p>
-                    </div>
-                    <div class="post-image-container">
-                      <img class="post-image" src="https://www.imgonline.com.ua/examples/bee-on-daisy.jpg">
-                    </div>
-                    <div class="post-likes">
-                      <button data-post-id="642d00579b190443860c2f32" class="like-button">
-                        <img src="./assets/images/like-active.svg">
-                      </button>
-                      <p class="post-likes-text">
-                        Нравится: <strong>2</strong>
-                      </p>
-                    </div>
-                    <p class="post-text">
-                      <span class="user-name">Иван Иваныч</span>
-                      Ромашка, ромашка...
-                    </p>
-                    <p class="post-date">
-                      19 минут назад
-                    </p>
-                  </li>
-                  <li class="post">
-                    <div class="post-header" data-user-id="6425602ce156b600f7858df2">
-                        <img src="https://storage.yandexcloud.net/skypro-webdev-homework-bucket/1680601502867-%25C3%2590%25C2%25A1%25C3%2590%25C2%25BD%25C3%2590%25C2%25B8%25C3%2590%25C2%25BC%25C3%2590%25C2%25BE%25C3%2590%25C2%25BA%2520%25C3%2591%25C2%258D%25C3%2590%25C2%25BA%25C3%2591%25C2%2580%25C3%2590%25C2%25B0%25C3%2590%25C2%25BD%25C3%2590%25C2%25B0%25202023-04-04%2520%25C3%2590%25C2%25B2%252014.04.29.png" class="post-header__user-image">
-                        <p class="post-header__user-name">Варварва Н.</p>
-                    </div>
-                  
-                    
-                    <div class="post-image-container">
-                      <img class="post-image" src="https://storage.yandexcloud.net/skypro-webdev-homework-bucket/1680670675451-%25C3%2590%25C2%25A1%25C3%2590%25C2%25BD%25C3%2590%25C2%25B8%25C3%2590%25C2%25BC%25C3%2590%25C2%25BE%25C3%2590%25C2%25BA%2520%25C3%2591%25C2%258D%25C3%2590%25C2%25BA%25C3%2591%25C2%2580%25C3%2590%25C2%25B0%25C3%2590%25C2%25BD%25C3%2590%25C2%25B0%25202023-03-31%2520%25C3%2590%25C2%25B2%252012.51.20.png">
-                    </div>
-                    <div class="post-likes">
-                      <button data-post-id="642cffed9b190443860c2f30" class="like-button">
-                        <img src="./assets/images/like-not-active.svg">
-                      </button>
-                      <p class="post-likes-text">
-                        Нравится: <strong>35</strong>
-                      </p>
-                    </div>
-                    <p class="post-text">
-                      <span class="user-name">Варварва Н.</span>
-                      Нарисовала картину, посмотрите какая красивая
-                    </p>
-                    <p class="post-date">
-                      3 часа назад
-                    </p>
-                  </li>
-                  <li class="post">
-                    <div class="post-header" data-user-id="6425602ce156b600f7858df2">
-                        <img src="https://storage.yandexcloud.net/skypro-webdev-homework-bucket/1680601502867-%25C3%2590%25C2%25A1%25C3%2590%25C2%25BD%25C3%2590%25C2%25B8%25C3%2590%25C2%25BC%25C3%2590%25C2%25BE%25C3%2590%25C2%25BA%2520%25C3%2591%25C2%258D%25C3%2590%25C2%25BA%25C3%2591%25C2%2580%25C3%2590%25C2%25B0%25C3%2590%25C2%25BD%25C3%2590%25C2%25B0%25202023-04-04%2520%25C3%2590%25C2%25B2%252014.04.29.png" class="post-header__user-image">
-                        <p class="post-header__user-name">Варварва Н.</p>
-                    </div>
-                  
-                    
-                    <div class="post-image-container">
-                      <img class="post-image" src="https://leonardo.osnova.io/97a160ca-76b6-5cba-87c6-84ef29136bb3/">
-                    </div>
-                    <div class="post-likes">
-                      <button data-post-id="642cf82e9b190443860c2f2b" class="like-button">
-                        <img src="./assets/images/like-not-active.svg">
-                      </button>
-                      <p class="post-likes-text">
-                        Нравится: <strong>0</strong>
-                      </p>
-                    </div>
-                    <p class="post-text">
-                      <span class="user-name">Варварва Н.</span>
-                      Голова
-                    </p>
-                    <p class="post-date">
-                      8 дней назад
-                    </p>
-                  </li>
-                </ul>
-              </div>`;
+    <div class="page-container">
+      <div class="header-container"></div>
+      <ul class="posts">
+        ${postsHtml}
+      </ul>
+    </div>`;
 
   appEl.innerHTML = appHtml;
 
@@ -104,6 +160,39 @@ export function renderPostsPageComponent({ appEl }) {
       goToPage(USER_POSTS_PAGE, {
         userId: userEl.dataset.userId,
       });
+    });
+  }
+
+  for (let likeButton of document.querySelectorAll(".like-button")) {
+    const postId = likeButton.dataset.postId;
+    const postElement = likeButton.closest('.post');
+    const post = posts.find(p => p.id === postId);
+    
+    if (post) {
+      likeButton.addEventListener("click", (event) => {
+        event.stopPropagation();
+        handleLikeClick(postId, post.isLiked, postElement);
+      });
+    }
+  }
+
+  for (let deleteButton of document.querySelectorAll(".delete-post-button")) {
+    const postId = deleteButton.dataset.postId;
+    const postElement = deleteButton.closest('.post');
+    
+    deleteButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      handleDeleteClick(postId, postElement);
+    });
+    
+    deleteButton.addEventListener("mouseenter", () => {
+      deleteButton.style.backgroundColor = "#f0f0f0";
+      deleteButton.style.color = "#ff4444";
+    });
+    
+    deleteButton.addEventListener("mouseleave", () => {
+      deleteButton.style.backgroundColor = "transparent";
+      deleteButton.style.color = "#999";
     });
   }
 }

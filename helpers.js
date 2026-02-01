@@ -2,14 +2,21 @@ export function saveUserToLocalStorage(user) {
   window.localStorage.setItem("user", JSON.stringify(user));
 }
 
-export function getUserFromLocalStorage(user) {
+export function getUserFromLocalStorage() {
   try {
-    return JSON.parse(window.localStorage.getItem("user"));
+    const user = JSON.parse(window.localStorage.getItem("user"));
+    if (user) {
+      if (user._id && !user.id) {
+        user.id = user._id;
+      }
+      return user;
+    }
+    return null;
   } catch (error) {
     return null;
   }
 }
 
-export function removeUserFromLocalStorage(user) {
+export function removeUserFromLocalStorage() {
   window.localStorage.removeItem("user");
 }
