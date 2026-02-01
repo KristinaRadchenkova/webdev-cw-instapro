@@ -1,9 +1,11 @@
 import { USER_POSTS_PAGE } from "../routes.js";
 import { renderHeaderComponent } from "./header-component.js";
 import { posts, goToPage, user } from "../index.js";
-import { likePost, dislikePost } from "../api.js";
+import { likePost, dislikePost, deletePost } from "../api.js";
 
 export function renderPostsPageComponent({ appEl }) {
+  const userId = user ? user._id || user.id : null;
+  
   const formatDate = (dateString) => {
     try {
       const now = new Date();
@@ -29,51 +31,93 @@ export function renderPostsPageComponent({ appEl }) {
       const token = `Bearer ${user.token}`;
       
       if (isCurrentlyLiked) {
-        // Удаляем лайк
         await dislikePost({ token, postId });
       } else {
-        // Добавляем лайк
         await likePost({ token, postId });
       }
       
-      // Обновляем UI без перезагрузки страницы
       const likeButton = postElement.querySelector('.like-button');
       const likeImage = likeButton.querySelector('img');
       const likesText = postElement.querySelector('.post-likes-text strong');
       const post = posts.find(p => p.id === postId);
       
       if (post) {
-        // Меняем состояние лайка
         post.isLiked = !isCurrentlyLiked;
         
-        // Обновляем количество лайков
         if (isCurrentlyLiked) {
-          post.likes = post.likes.filter(like => like.id !== user.id);
+          post.likes = post.likes.filter(like => like.id !== userId);
         } else {
-          post.likes.push({ id: user.id });
+          post.likes.push({ id: userId });
         }
         
-        // Обновляем изображение
         likeImage.src = post.isLiked 
           ? './assets/images/like-active.svg' 
           : './assets/images/like-not-active.svg';
         
-        // Обновляем счетчик
         likesText.textContent = post.likes.length;
       }
       
     } catch (error) {
-      console.error("Ошибка при обработке лайка:", error);
+      console.error(error);
       alert("Не удалось изменить лайк");
     }
   };
 
+  const handleDeleteClick = async (postId, postElement) => {
+    if (!user) {
+      return;
+    }
+
+    if (!confirm("Вы уверены, что хотите удалить этот пост?")) {
+      return;
+    }
+
+    try {
+      const token = `Bearer ${user.token}`;
+      await deletePost({ token, postId });
+      
+      const postIndex = posts.findIndex(p => p.id === postId);
+      if (postIndex !== -1) {
+        posts.splice(postIndex, 1);
+      }
+      
+      postElement.remove();
+      
+    } catch (error) {
+      console.error(error);
+      alert(error.message || "Не удалось удалить пост");
+    }
+  };
+
   const postsHtml = posts.map((post) => {
+    const postAuthorId = post.user._id || post.user.id;
+    const isCurrentUserPost = userId && postAuthorId && userId === postAuthorId;
+    
     return `
       <li class="post" data-post-id="${post.id}">
-        <div class="post-header" data-user-id="${post.user.id}">
-          <img src="${post.user.imageUrl}" class="post-header__user-image" alt="${post.user.name}">
-          <p class="post-header__user-name">${post.user.name}</p>
+        <div class="post-header" data-user-id="${postAuthorId}" style="display: flex; justify-content: space-between; align-items: center;">
+          <div style="display: flex; align-items: center;">
+            <img src="${post.user.imageUrl}" class="post-header__user-image" alt="${post.user.name}">
+            <p class="post-header__user-name">${post.user.name}</p>
+          </div>
+          ${isCurrentUserPost ? 
+            `<button class="delete-post-button" data-post-id="${post.id}" title="Удалить пост" style="
+              background: none;
+              border: none;
+              font-size: 24px;
+              color: #999;
+              cursor: pointer;
+              padding: 5px;
+              width: 30px;
+              height: 30px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              border-radius: 50%;
+              line-height: 1;
+              margin-left: 10px;
+            ">×</button>` 
+            : ""}
         </div>
         <div class="post-image-container">
           <img class="post-image" src="${post.imageUrl}" alt="Изображение поста">
@@ -111,7 +155,6 @@ export function renderPostsPageComponent({ appEl }) {
     element: document.querySelector(".header-container"),
   });
 
-  // Обработчики для перехода на страницу пользователя
   for (let userEl of document.querySelectorAll(".post-header")) {
     userEl.addEventListener("click", () => {
       goToPage(USER_POSTS_PAGE, {
@@ -120,7 +163,6 @@ export function renderPostsPageComponent({ appEl }) {
     });
   }
 
-  // Обработчики для лайков
   for (let likeButton of document.querySelectorAll(".like-button")) {
     const postId = likeButton.dataset.postId;
     const postElement = likeButton.closest('.post');
@@ -128,9 +170,29 @@ export function renderPostsPageComponent({ appEl }) {
     
     if (post) {
       likeButton.addEventListener("click", (event) => {
-        event.stopPropagation(); // Предотвращаем переход на страницу пользователя
+        event.stopPropagation();
         handleLikeClick(postId, post.isLiked, postElement);
       });
     }
+  }
+
+  for (let deleteButton of document.querySelectorAll(".delete-post-button")) {
+    const postId = deleteButton.dataset.postId;
+    const postElement = deleteButton.closest('.post');
+    
+    deleteButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      handleDeleteClick(postId, postElement);
+    });
+    
+    deleteButton.addEventListener("mouseenter", () => {
+      deleteButton.style.backgroundColor = "#f0f0f0";
+      deleteButton.style.color = "#ff4444";
+    });
+    
+    deleteButton.addEventListener("mouseleave", () => {
+      deleteButton.style.backgroundColor = "transparent";
+      deleteButton.style.color = "#999";
+    });
   }
 }

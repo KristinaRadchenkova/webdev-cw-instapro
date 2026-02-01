@@ -1,10 +1,9 @@
 import { renderHeaderComponent } from "./header-component.js";
 import { posts, goToPage, user } from "../index.js";
 import { POSTS_PAGE } from "../routes.js";
-import { likePost, dislikePost } from "../api.js";
+import { likePost, dislikePost, deletePost } from "../api.js";
 
 export function renderUserPostsPageComponent({ appEl }) {
-  // Если нет постов
   if (!posts || posts.length === 0) {
     const appHtml = `
       <div class="page-container">
@@ -28,10 +27,11 @@ export function renderUserPostsPageComponent({ appEl }) {
     return;
   }
 
-  // Получаем данные пользователя из первого поста
   const userData = posts[0].user;
+  const userId = user ? user._id || user.id : null;
+  const userDataId = userData._id || userData.id;
+  const isCurrentUserPage = userId && userId === userDataId;
 
-  // Функция для форматирования даты
   const formatDate = (dateString) => {
     try {
       const now = new Date();
@@ -48,7 +48,6 @@ export function renderUserPostsPageComponent({ appEl }) {
     }
   };
 
-  // Функция для обработки лайков
   const handleLikeClick = async (postId, isCurrentlyLiked, postElement) => {
     if (!user) {
       alert("Войдите, чтобы ставить лайки");
@@ -59,49 +58,95 @@ export function renderUserPostsPageComponent({ appEl }) {
       const token = `Bearer ${user.token}`;
 
       if (isCurrentlyLiked) {
-        // Удаляем лайк
         await dislikePost({ token, postId });
       } else {
-        // Добавляем лайк
         await likePost({ token, postId });
       }
 
-      // Обновляем UI без перезагрузки страницы
       const likeButton = postElement.querySelector(".like-button");
       const likeImage = likeButton.querySelector("img");
       const likesText = postElement.querySelector(".post-likes-text strong");
       const post = posts.find((p) => p.id === postId);
 
       if (post) {
-        // Меняем состояние лайка
         post.isLiked = !isCurrentlyLiked;
 
-        // Обновляем количество лайков
         if (isCurrentlyLiked) {
-          post.likes = post.likes.filter((like) => like.id !== user.id);
+          post.likes = post.likes.filter((like) => like.id !== userId);
         } else {
-          post.likes.push({ id: user.id });
+          post.likes.push({ id: userId });
         }
 
-        // Обновляем изображение
         likeImage.src = post.isLiked
           ? "./assets/images/like-active.svg"
           : "./assets/images/like-not-active.svg";
 
-        // Обновляем счетчик
         likesText.textContent = post.likes.length;
       }
     } catch (error) {
-      console.error("Ошибка при обработке лайка:", error);
+      console.error(error);
       alert("Не удалось изменить лайк");
     }
   };
 
-  // Генерируем HTML для каждого поста пользователя
+  const handleDeleteClick = async (postId, postElement) => {
+    if (!user) {
+      return;
+    }
+
+    if (!confirm("Вы уверены, что хотите удалить этот пост?")) {
+      return;
+    }
+
+    try {
+      const token = `Bearer ${user.token}`;
+      await deletePost({ token, postId });
+      
+      const postIndex = posts.findIndex(p => p.id === postId);
+      if (postIndex !== -1) {
+        posts.splice(postIndex, 1);
+      }
+      
+      if (posts.length === 0) {
+        goToPage(POSTS_PAGE);
+      } else {
+        postElement.remove();
+      }
+      
+    } catch (error) {
+      console.error(error);
+      alert(error.message || "Не удалось удалить пост");
+    }
+  };
+
   const postsHtml = posts
     .map((post) => {
+      const postAuthorId = post.user._id || post.user.id;
+      const isCurrentUserPost = userId && postAuthorId && userId === postAuthorId;
+      
       return `
       <li class="post" data-post-id="${post.id}">
+        <div class="post-header" style="display: flex; justify-content: space-between; align-items: center;">
+          <div style="display: flex; align-items: center;"></div>
+          ${isCurrentUserPost && isCurrentUserPage ? 
+            `<button class="delete-post-button" data-post-id="${post.id}" title="Удалить пост" style="
+              background: none;
+              border: none;
+              font-size: 24px;
+              color: #999;
+              cursor: pointer;
+              padding: 5px;
+              width: 30px;
+              height: 30px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              border-radius: 50%;
+              line-height: 1;
+              margin-left: auto;
+            ">×</button>` 
+            : ""}
+        </div>
         <div class="post-image-container">
           <img class="post-image" src="${post.imageUrl}" alt="Изображение поста">
         </div>
@@ -125,7 +170,6 @@ export function renderUserPostsPageComponent({ appEl }) {
     })
     .join("");
 
-  // Основной HTML
   const appHtml = `
     <div class="page-container">
       <div class="header-container"></div>
@@ -143,17 +187,14 @@ export function renderUserPostsPageComponent({ appEl }) {
 
   appEl.innerHTML = appHtml;
 
-  // Рендерим заголовок
   renderHeaderComponent({
     element: document.querySelector(".header-container"),
   });
 
-  // Обработчик для кнопки "Назад"
   document.getElementById("back-button").addEventListener("click", () => {
     goToPage(POSTS_PAGE);
   });
 
-  // Обработчики для лайков
   const likeButtons = document.querySelectorAll(".like-button");
   likeButtons.forEach((button) => {
     const postId = button.dataset.postId;
@@ -166,5 +207,26 @@ export function renderUserPostsPageComponent({ appEl }) {
         handleLikeClick(postId, post.isLiked, postElement);
       });
     }
+  });
+
+  const deleteButtons = document.querySelectorAll(".delete-post-button");
+  deleteButtons.forEach((button) => {
+    const postId = button.dataset.postId;
+    const postElement = button.closest(".post");
+
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      handleDeleteClick(postId, postElement);
+    });
+    
+    button.addEventListener("mouseenter", () => {
+      button.style.backgroundColor = "#f0f0f0";
+      button.style.color = "#ff4444";
+    });
+    
+    button.addEventListener("mouseleave", () => {
+      button.style.backgroundColor = "transparent";
+      button.style.color = "#999";
+    });
   });
 }

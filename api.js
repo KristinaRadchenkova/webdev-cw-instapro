@@ -53,7 +53,6 @@ export function loginUser({ login, password }) {
   });
 }
 
-// Загружает картинку в облако, возвращает url загруженной картинки
 export function uploadImage({ file }) {
   const data = new FormData();
   data.append("file", file);
@@ -136,4 +135,27 @@ export function getUserPosts({ token, userId }) {
     .then((data) => {
       return data.posts;
     });
+}
+
+export function deletePost({ token, postId }) {
+  return fetch(`${postsHost}/${postId}`, {
+    method: "DELETE",
+    headers: {
+      Authorization: token,
+    },
+  }).then((response) => {
+    if (response.status === 401) {
+      throw new Error("Нет авторизации");
+    }
+
+    if (response.status === 403) {
+      throw new Error("Нельзя удалить чужой пост");
+    }
+
+    if (response.status === 404) {
+      throw new Error("Пост не найден");
+    }
+
+    return response.json();
+  });
 }
